@@ -1,7 +1,7 @@
 ---
 type: moc
 status: active
-updated: 2026-11-23
+updated: 2026-11-30
 topic: work-log-index
 sources: []
 ---
@@ -12,6 +12,7 @@ sources: []
 
 | 日期 | 类型 | 任务结果 | 日志 |
 | --- | --- | --- | --- |
+| 2026-11-30 | feature | completed | [段落两侧照片缩略图](功能添加/2026-11-30-段落两侧照片缩略图.md) |
 | 2026-11-23 | maintenance | completed | [每轮更新本地最新版安装包](工程维护/2026-11-23-每轮更新本地最新版安装包.md) |
 | 2026-11-23 | feature | completed | [库外导入同名文件的处理选项](功能添加/2026-11-23-导入同名文件处理选项.md) |
 | 2026-11-23 | feature | completed | [卡片菜单复制原文](功能添加/2026-11-23-卡片菜单复制原文.md) |

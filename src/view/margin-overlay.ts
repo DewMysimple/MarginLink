@@ -27,6 +27,7 @@ import type { CardNavigation, CardVisit } from './card-navigation';
 import { TextObstacles } from './text-obstacles';
 import { relationNumberPair, containsBox } from './continuation';
 import { NativeScrollLayer } from './native-scroll-layer';
+import { MarginPhotos } from './margin-photos';
 
 interface Relation {
   shell: HTMLDivElement;
@@ -71,6 +72,8 @@ export class MarginOverlay {
   private svg: SVGSVGElement;
   private cardLayer: HTMLDivElement;
   private decorations: NativeScrollLayer;
+  private photos?: MarginPhotos;
+  private hasPhotoSyntax = false;
   private drag: DragController;
   private cardDrag: CardDragController;
   private cards = new Map<string, Card>();
@@ -177,6 +180,7 @@ export class MarginOverlay {
         const scope = this.hoverRouteScope(this.highlighted);
         this.paintConnectors(scope);
         this.updateContinuations(scope);
+        if (this.photos) this.schedule();
       }
       else this.schedule();
     }, (key, relative) => this.savePosition(key, relative));
@@ -199,14 +203,16 @@ export class MarginOverlay {
         }
         return true;
       });
-      if (measurementsChanged) { this.measurementsDirty = true; this.textObstacles.invalidate(); }
+      if (measurementsChanged) { this.measurementsDirty = true; this.textObstacles.invalidate(); this.photos?.invalidate(); }
       if (removedLayer || measurementsChanged) this.schedule();
     });
-    this.mutation.observe(container, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: ['style', 'class'] });
+    this.mutation.observe(container, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: ['style', 'class', 'src', 'srcset', 'width', 'height', 'alt'] });
     // A shrinking lane must be corrected before paint. Skip an observer pass
     // when rAF already rendered its geometry, but still draw actual changes here.
     this.resize = new ResizeObserver(() => this.flushFrame(true)); this.resize.observe(container);
     container.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
+    container.addEventListener('load', this.onImageLoad, true);
+    container.addEventListener('error', this.onImageLoad, true);
     container.addEventListener('pointermove', this.onPointerMove); container.addEventListener('pointerleave', this.onLeave);
     container.addEventListener('focusin', this.onAnchorFocus);
     container.addEventListener('focusout', this.onAnchorBlur);
@@ -270,6 +276,12 @@ export class MarginOverlay {
       }, 160);
     }
     this.schedule();
+  };
+  private onImageLoad = (event: Event): void => {
+    const image = event.target as HTMLImageElement | null;
+    if (this.photos && image?.tagName === 'IMG' && !this.decorations.contains(image)) {
+      this.photos.invalidate(image); this.schedule();
+    }
   };
   private onFontsLoaded = (): void => {
     this.layoutGeometry = ''; this.measurementsDirty = true; this.textObstacles.invalidate(); this.schedule();
@@ -338,6 +350,7 @@ export class MarginOverlay {
     if (this.root.hidden !== hidden) this.root.hidden = hidden;
     if (this.decorations.element.hidden !== hidden) this.decorations.element.hidden = hidden;
     if (this.root.hidden) {
+      this.clearPhotos();
       this.resetResize();
       this.cancelInteractions();
       if (!prefs.enabled || !this.path) this.clearCards();
@@ -414,6 +427,7 @@ export class MarginOverlay {
     const source = bridge?.text ?? this.view.data;
     const sourceChanged = this.layoutSource !== source;
     if (sourceChanged) {
+      this.hasPhotoSyntax = source.includes('![');
       this.clearFocus(); this.preview?.close();
       this.clearCollapsedCards();
       const occurrences = bridge?.parsed.links ?? parseWikilinks(source);
@@ -696,6 +710,19 @@ export class MarginOverlay {
     }
     if (this.referenceList?.owner && !this.referenceList?.owner.isConnected) this.referenceList?.close();
     this.referenceList?.position(this.hostRect, viewport);
+    let photoFlowChanged = false;
+    if (this.hasPhotoSyntax && (!bridge || livePreview) && prefs.photoPlacement !== 'inline') {
+      this.photos ??= new MarginPhotos(this.host.app, this.decorations);
+      const result = this.photos.update(bodyEl, layoutInput, hostRect.top, scrollTop, this.routePlacements, sourceChanged);
+      photoFlowChanged = result.flowChanged;
+      if (result.moved) this.geometryRevision++;
+    } else if (this.photos) {
+      this.clearPhotos(); this.geometryRevision++; photoFlowChanged = true;
+    }
+    if (photoFlowChanged) {
+      this.measurementsDirty = true; this.textObstacles.invalidate(); bridge?.cm.requestMeasure();
+      this.schedule();
+    }
     const focus = this.focusKey(), scope = this.hoverRouteScope(focus);
     this.paintConnectors(scope);
     this.updateContinuations(scope);
@@ -704,7 +731,7 @@ export class MarginOverlay {
     if (returning) returning.rendered = true;
     // First stable display is the initial UI placement, not an invitation to
     // rebalance on the next visit. A gesture only writes on its final commit.
-    if (prefs.placementMode !== 'auto' && !this.resizing) this.freezeLayout(false);
+    if (prefs.placementMode !== 'auto' && !this.resizing && !photoFlowChanged) this.freezeLayout(false);
   }
   private clearLocated(): void {
     if (this.locateTimer !== undefined) this.win.clearTimeout(this.locateTimer);
@@ -964,6 +991,7 @@ export class MarginOverlay {
     const inactiveCards = [...this.cards.values()].map(c => c.placement).filter(card => !activeCards.has(card.key)).map(card => ({
       left: card.x, right: card.x + card.width, top: card.y + this.scrollTop, bottom: card.y + this.scrollTop + card.height
     }));
+    if (this.photos) inactiveCards.push(...this.photos.boxes);
     // Reserve the widest highlighted stroke as well as at least .5px of real
     // whitespace. Dense rows may use the compact budget; their full DOM text
     // rectangles remain protected throughout routing and batch validation.
@@ -1009,7 +1037,7 @@ export class MarginOverlay {
     const layout = this.markerSignature !== signature;
     this.markerSignature = signature;
     const used: Box[] = [];
-    const obstacles = layout ? [...this.obstacles, ...this.routePlacements.map(p => ({ left: p.x, right: p.x + p.width,
+    const obstacles = layout ? [...this.obstacles, ...(this.photos?.boxes ?? []), ...this.routePlacements.map(p => ({ left: p.x, right: p.x + p.width,
       top: p.y + this.scrollTop, bottom: p.y + p.height + this.scrollTop }))] : [];
     const region = { ...input.viewport,
       top: Number.isFinite(this.measuredTop) ? this.measuredTop : input.viewport.top + this.scrollTop,
@@ -1259,7 +1287,12 @@ export class MarginOverlay {
     }
     this.anchorInk?.splice(fragments.length).forEach(el => el.remove());
   }
+  private clearPhotos(): void {
+    this.photos?.clear(); this.photos = undefined;
+  }
   private clearCards(): void {
+    this.clearPhotos();
+    this.hasPhotoSyntax = false;
     this.cancelReturn();
     this.resetResize();
     this.win.clearTimeout(this.scrollIdleTimer); this.scrollIdleTimer = undefined; this.scrolling = false;
@@ -1284,6 +1317,8 @@ export class MarginOverlay {
     container.removeEventListener('focusout', this.onAnchorBlur);
     container.removeEventListener('keydown', this.onEscape);
     container.removeEventListener('scroll', this.onScroll, true);
+    container.removeEventListener('load', this.onImageLoad, true);
+    container.removeEventListener('error', this.onImageLoad, true);
     container.removeEventListener('pointermove', this.onPointerMove); container.removeEventListener('pointerleave', this.onLeave);
     this.win.removeEventListener('resize', this.schedule);
     this.win.removeEventListener('pointerdown', this.onResizePointerDown, true);

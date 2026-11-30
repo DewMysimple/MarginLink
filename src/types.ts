@@ -30,10 +30,16 @@ export type GroupMode = 'none' | 'folder' | 'type';
 export const GROUP_OPTIONS: Record<GroupMode, string> = { none: '无', folder: '文件夹', type: '文件类型' };
 export type PlacementMode = 'auto' | 'free' | 'snap' | 'manual';
 export const MAX_EDGE_PADDING = 300;
+export const PHOTO_PLACEMENTS = { balanced: '自动分布在两侧', left: '优先左侧', right: '优先右侧', inline: '正文原位' } as const;
+export type PhotoPlacement = keyof typeof PHOTO_PLACEMENTS;
+export const MIN_PHOTO_SIZE = 80;
+export const MAX_PHOTO_SIZE = 240;
 export const PLACEMENT_MODE_OPTIONS: Record<PlacementMode, string> = {
   manual: '完全手动', free: '自由拖动（自动初排）', snap: '智能吸附（自动初排）', auto: '自动排列'
 };
 export interface Preferences {
+  photoPlacement: PhotoPlacement;
+  photoSize: number;
   mergeReferences: boolean;
   enabled: boolean;
   recognizeHtml: boolean;
@@ -62,6 +68,7 @@ export interface Preferences {
   newNoteDefault: number;
 }
 export const DEFAULT_PREFERENCES: Preferences = {
+  photoPlacement: 'balanced', photoSize: 144,
   mergeReferences: false, recognizeHtml: true, recognizeXmind: true, groupMode: 'none',
   enabled: true, lines: 'always', density: 'auto', layout: 'balanced', placementMode: 'free',
   lineStyle: 'curve', lineWidth: 1.5, lineOpacity: 0.65, lineColor: 'theme',
@@ -85,6 +92,8 @@ export function readPreferences(value: unknown): Preferences {
   const choice = <T extends string>(key: keyof Preferences, values: readonly T[], fallback: T): T => values.includes(v[key] as T) ? v[key] as T : fallback;
   const bool = (key: keyof Preferences) => typeof v[key] === 'boolean' ? v[key] as boolean : DEFAULT_PREFERENCES[key] as boolean;
   return {
+    photoPlacement: choice('photoPlacement', Object.keys(PHOTO_PLACEMENTS) as PhotoPlacement[], DEFAULT_PREFERENCES.photoPlacement),
+    photoSize: Math.round(finiteNumber(v.photoSize, DEFAULT_PREFERENCES.photoSize, MIN_PHOTO_SIZE, MAX_PHOTO_SIZE)),
     mergeReferences: bool('mergeReferences'), enabled: bool('enabled'),
     groupMode: choice('groupMode', Object.keys(GROUP_OPTIONS) as GroupMode[], 'none'),
     recognizeHtml: bool('recognizeHtml'), recognizeXmind: bool('recognizeXmind'),

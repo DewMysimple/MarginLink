@@ -1,5 +1,17 @@
 # MarginLink 验证记录
 
+## 0.4.0 页边照片 · 2026-11-30
+
+Windows 隔离 Obsidian 1.10.6 与 1.15.1 中，阅读视图、实时预览均将照片放到段落两侧。800 × 400 横图默认显示为 144 × 72，450 × 900 竖图为 72 × 144，指定 36 px 宽的同一附件为 36 × 72。切换到左侧或右侧、打开大图以及调整尺寸时，模拟无缓存的外链请求计数保持不变。外链夹具使用带查询参数、无扩展名的 HTTPS 地址，由测试程序就地返回 PNG。
+
+实际设置面板的选边与尺寸滑块可写入原有偏好。760 px 测试窗口回落为正文小图，恢复到 1620 px 后回到页边。18 张连续照片在同一段落中全部可见，停稳后的页边位置一致。已核对文件卡避让、滚出和滚回、打开文件卡后返回、缩略图键盘放大、源码模式、分栏隔离、图片标记删除与撤销，以及停用插件后的原位显示。两版宿主的笔记文件与测试前逐字节相同，专项运行没有页面异常。
+
+复验时，先用 `npm run package` 生成安装目录，再用 `scripts/launch-navigation-test.ps1` 和 `node scripts/desktop-margin-photos.mjs` 启动并验证隔离库。最低版本使用启动参数 `-HostAsar bundled`。本轮 60 个单测文件共 628 项通过，ESLint、TypeScript、构建和打包通过。Python `zipfile` 独立比对了两个本地安装目录及对应 ZIP 中的五个发布文件。测试基线为 `main/02ae596` 加本轮改动，发布 `main.js` 的 SHA-256 为 `9b48a0ee713f390a2cffb452246ae4bc02e7c8e42a55536b39101c635078fa56`。桌面覆盖范围限上述 Windows 宿主和默认主题。
+
+另用 `node scripts/desktop-card-return.mjs --media-only` 验证「正文原位」。两版宿主的带大图笔记均在文件卡返回后恢复原来的两张可见图片和四张文件卡，卡片碰撞数为零。
+
+实机截图使用 hyemin76 的红梅与 Kien Do 的樱花照片，两图均以 CC0 发布。[桌面截图](artifacts/margin-photos-0.4.0.png) · [红梅原图](https://commons.wikimedia.org/wiki/File:Plum_blossom.jpg) · [樱花原图](https://commons.wikimedia.org/wiki/File:Cherry_branch_(Unsplash).jpg)
+
 ## 0.3.4 文件卡打开与返回原文 · 2026-11-23
 
 用户录屏的三次返回均出现仅标题、原始 Markdown、格式化正文与卡片三个阶段。自原笔记标题出现至恢复约 0.46–0.58 秒。原始 Markdown 阶段的同段正文一度上移约 113 录屏像素，停稳后抽样比对的位置一致。

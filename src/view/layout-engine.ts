@@ -72,12 +72,13 @@ function dimensionsInLane(input: LayoutInput, band: Box): { width: number; heigh
   return { shape, width: shape === 'icon' ? icon : shape === 'square' ? square : Math.min(width, space),
     height: shape === 'icon' ? icon : shape === 'square' ? square : { small: 44, medium: 48, large: 56 }[size] };
 }
-export function overlapsCard(a: Placement, b: Placement, gap = CARD_GAP): boolean {
+export type LayoutRect = Pick<Placement, 'x' | 'y' | 'width' | 'height'>;
+export function overlapsCard(a: LayoutRect, b: LayoutRect, gap = CARD_GAP): boolean {
   return a.x < b.x + b.width + gap && a.x + a.width + gap > b.x && a.y < b.y + b.height + gap && a.y + a.height + gap > b.y;
 }
 // Intersecting rectangles forbid an open interval of top coordinates. Merge
 // those intervals once instead of testing every candidate against every card.
-function freeTop(card: Placement, occupied: Placement[], min = -Infinity, max = Infinity, grid = 0): number | undefined {
+export function freeTop(card: LayoutRect, occupied: readonly LayoutRect[], min = -Infinity, max = Infinity, grid = 0): number | undefined {
   const target = clamp(card.y, min, max);
   const exact = { ...card, y: target };
   if (!occupied.some(other => overlapsCard(exact, other))) return target;

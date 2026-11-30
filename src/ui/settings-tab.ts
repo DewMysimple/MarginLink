@@ -1,6 +1,6 @@
 import { PluginSettingTab, Setting, setIcon, type App } from 'obsidian';
 import type MarginLinkPlugin from '../main';
-import { DEFAULT_PREFERENCES, GROUP_OPTIONS, LINE_MODE_OPTIONS, MAX_EDGE_PADDING, PLACEMENT_MODE_OPTIONS, type PlacementMode, type Preferences } from '../types';
+import { DEFAULT_PREFERENCES, GROUP_OPTIONS, LINE_MODE_OPTIONS, MAX_EDGE_PADDING, MAX_PHOTO_SIZE, MIN_PHOTO_SIZE, PHOTO_PLACEMENTS, PLACEMENT_MODE_OPTIONS, type PlacementMode, type Preferences } from '../types';
 import { connectorRoute } from '../view/connector-renderer';
 import { applyAppearance } from '../view/appearance';
 import { dimensions, type LayoutInput } from '../view/layout-engine';
@@ -81,6 +81,10 @@ export function renderSettings(container: HTMLElement, plugin: MarginLinkPlugin)
       plugin.preferences = { ...DEFAULT_PREFERENCES, placementMode, layout, snapGrid, recognizeHtml, recognizeXmind, newNoteFolders, newNoteDefault };
       void plugin.savePreferences();
     }).open()));
+  heading('照片');
+  dropdown('photoPlacement', '照片显示位置', PHOTO_PLACEMENTS)
+    .setDesc('适用于阅读视图和实时预览。页边空间不足时，照片会在原段落缩小显示。');
+  slider('photoSize', '缩略图最长边（px）', MIN_PHOTO_SIZE, MAX_PHOTO_SIZE, 8, () => plugin.preferences.photoPlacement === 'inline');
   heading('连线'); dropdown('lines', '连线显示', LINE_MODE_OPTIONS);
   dropdown('lineStyle', '线型', { curve: '平滑曲线', straight: '直线', elbow: '直角折线' });
   slider('lineWidth', '线条粗细（px）', 1, 5, 0.5); slider('lineOpacity', '常驻透明度（0.1–1）', 0.1, 1, 0.05);

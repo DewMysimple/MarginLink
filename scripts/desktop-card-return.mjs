@@ -137,7 +137,8 @@ try {
       const lines = Array.from({ length: 15 }, (_, i) => '## Section ' + i + '\n\n![[' + image + ']]\n\n' +
         'See [[example.html|attached file ' + i + ']] or [[Docs/Target|another file]].');
       const note = await app.vault.create(prefix + '.md', lines.join('\n\n'));
-      const p = app.plugins.plugins['margin-link']; Object.assign(p.preferences, {placementMode: 'auto', mergeReferences: false});
+      // This fixture measures the original 380px inline images after navigation.
+      const p = app.plugins.plugins['margin-link']; Object.assign(p.preferences, {placementMode: 'auto', mergeReferences: false, photoPlacement: 'inline'});
       await p.savePreferences();
       await app.workspace.activeLeaf.setViewState({ type: 'markdown', state: { file: note.path, mode: 'preview' } });
       return note.path;
