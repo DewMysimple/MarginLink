@@ -1,5 +1,7 @@
 # MarginLink 中文说明
 
+选中文字，点击链形图标，在「关联文件 → 已有文件」点击 **搜索本词**。搜索 `automated` 时，精确文件名优先，`automatically.html` 等结果会标上「相关词形」。要把当前笔记里的这些写法一起建链，可在「全文检索并链接」勾选 **包含英文词形** 并审核范围。[搜索面板实机截图](artifacts/word-search-0.4.1.png)
+
 从文件卡打开目标再后退，可回到原来的段落和卡位。四种布局均为相邻卡片保留 10 像素间距，拖动到已有卡片上时会选取最近的空位。
 
 v0.4.0 会在阅读视图和实时预览中，把库内照片和 Markdown 外链图片放到对应段落的页边。默认最长边 144 px，点击照片可放大。到「设置 → MarginLink → 照片」可调整大小和左右位置，也可切回正文原位。分栏较窄时自动缩小，两侧空间都不足时在原段落显示小图。[实际效果](artifacts/margin-photos-0.4.0.png)
@@ -10,4 +12,4 @@ v0.4.0 会在阅读视图和实时预览中，把库内照片和 Markdown 外链
 
 此选项默认关闭。开启后，文件卡跟随当前分栏首次测得的那处引用，与正文一起滚出、滚回。滚到同一文件的另一处引用时，原卡保留位置，远处的引用可通过正文端的配对编号辨认。四种布局的合并卡位都只在当前视图使用。关闭合并后恢复逐处卡片和已保存的位置。未解析的引用各自显示。
 
-Windows 双击 [buildStart.cmd](buildStart.cmd) 可生成 `dist/margin-link-0.4.0.zip`，`npm run package` 生成可安装目录 `dist/margin-link/`。升级时保留插件的 `data.json`。本版桌面验收与兼容范围见 [VALIDATION.md](VALIDATION.md)。
+Windows 双击 [buildStart.cmd](buildStart.cmd) 可生成 `dist/margin-link-0.4.1.zip`，`npm run package` 生成可安装目录 `dist/margin-link/`。升级时保留插件的 `data.json`。本版桌面验收与兼容范围见 [VALIDATION.md](VALIDATION.md)。

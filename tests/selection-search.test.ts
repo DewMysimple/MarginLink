@@ -16,6 +16,29 @@ describe('finding safe matching text in the current note', () => {
     expect(findSelectionMatches(snapshot('K K k', 'K'), wholeWord).map(match => match.text)).toEqual(['K', 'K', 'k']);
   });
 
+  it('offers whole related English words only on request, keeping exact spans and protected Markdown intact', () => {
+    const text = ['---', 'tag: automatically', '---', 'Automated works automatically.', 'AUTOMATION and automatic.',
+      '**Automating** [[automatically]] `automatic` #automatic', 'automotive 自动automatically automatic_1 preautomated'].join('\r\n');
+    const s = snapshot(text, 'Automated');
+    const forms = { ...wholeWord, wordForms: true };
+    const matches = findSelectionMatches(s, forms);
+    expect(matches.map(m => [m.text, m.line, !!m.related])).toEqual([
+      ['Automated', 4, false], ['automatically', 4, true], ['AUTOMATION', 5, true], ['automatic', 5, true], ['Automating', 6, true]
+    ]);
+    expect(matches.every(m => text.slice(m.from, m.to) === m.text)).toBe(true);
+    expect(findSelectionMatches(s, wholeWord).map(m => m.text)).toEqual(['Automated']);
+    expect(findSelectionMatches(s, { ...forms, caseSensitive: true }).map(m => m.text)).toEqual(['Automated']);
+    expect(findSelectionMatches(s, { ...forms, wholeWord: false }).map(m => m.text)).toEqual(['Automated', 'automated']);
+  });
+
+  it('reserves a partial original selection and preserves Unicode literal folding in word-form review', () => {
+    const s = snapshot('preautomated automatically automated', 'automated');
+    expect(findSelectionMatches(s, { ...wholeWord, wordForms: true }).map(m => [m.text, m.selected]))
+      .toEqual([['automated', true], ['automatically', false], ['automated', false]]);
+    expect(findSelectionMatches(snapshot('skip ſkip skipping', 'skip'), { ...wholeWord, wordForms: true }).map(m => m.text))
+      .toEqual(['skip', 'ſkip', 'skipping']);
+  });
+
   it('uses Unicode word boundaries while preserving a partial-word original selection', () => {
     const s = snapshot('bobcat Cat CAT caté écat cat𐐀 𐐀cat cat７ ７cat cat́ ́cat cat‿ ‿cat 猫cat cat猫 (cat)', 'cat');
     const matches = findSelectionMatches(s, wholeWord);

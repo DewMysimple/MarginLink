@@ -1,10 +1,12 @@
 import type { Range } from '../types';
 import { parseDocument, type ParsedDocument } from '../core/wikilink-parser';
+import { englishWordFamily } from '../core/english-word-family';
 import { validateSelection, type SelectionSnapshot } from './selection-validation';
 
 export interface SelectionSearchOptions {
   caseSensitive: boolean;
   wholeWord: boolean;
+  wordForms?: boolean;
 }
 
 export interface SelectionMatch {
@@ -15,7 +17,10 @@ export interface SelectionMatch {
   before: string;
   after: string;
   selected: boolean;
+  related?: boolean;
 }
+
+type MatchRange = Range & { related?: boolean };
 
 const wordBefore = /[\p{L}\p{M}\p{N}\p{Pc}]$/u;
 const wordAfter = /^[\p{L}\p{M}\p{N}\p{Pc}]/u;
@@ -45,10 +50,11 @@ function relevantRange(ranges: readonly Range[]): (offset: number) => Range[] {
   };
 }
 
-function addContext(text: string, ranges: Range[], selectedOffset: number): SelectionMatch[] {
+function addContext(text: string, ranges: MatchRange[], selectedOffset: number): SelectionMatch[] {
   const newlines = /\r\n?|\n/g;
   let nextBreak = newlines.exec(text), lineStart = 0, line = 1;
-  return ranges.map(({ start: from, end: to }) => {
+  ranges.sort((a, b) => a.start - b.start);
+  return ranges.map(({ start: from, end: to, related }) => {
     while (nextBreak && nextBreak.index < from) {
       lineStart = newlines.lastIndex;
       nextBreak = newlines.exec(text);
@@ -58,7 +64,7 @@ function addContext(text: string, ranges: Range[], selectedOffset: number): Sele
     const before = Array.from(text.slice(Math.max(lineStart, from - contextLength * 2), from)).slice(-contextLength).join('');
     const after = Array.from(text.slice(to, Math.min(lineEnd, to + contextLength * 2))).slice(0, contextLength).join('');
     return {
-      from, to, text: text.slice(from, to), line, selected: from === selectedOffset,
+      from, to, text: text.slice(from, to), line, selected: from === selectedOffset, related,
       before: (from - before.length > lineStart ? '…' : '') + before,
       after: after + (to + after.length < lineEnd ? '…' : '')
     };
@@ -71,16 +77,35 @@ export function findSelectionMatches(snapshot: SelectionSnapshot, options: Selec
   const parsed = document ?? parseDocument(text);
   if (validateSelection(text, from, to, 1, parsed)) return [];
 
+  const protectedRange = relevantRange([...parsed.protected, ...inlineSyntaxRanges(text)]);
+  const tableRange = relevantRange(parsed.tableRanges);
+  const textRange = relevantRange(parsed.textRanges);
+  const safe = (start: number, end: number) => !validateSelection(text, start, end, 1, {
+    ...parsed, protected: protectedRange(start), tableRanges: tableRange(start), textRanges: textRange(start)
+  });
+  const ranges: MatchRange[] = [{ start: from, end: to }];
+  const family = options.wordForms && options.wholeWord && !options.caseSensitive && englishWordFamily(selected);
+  if (family) {
+    // The family key accepts only ASCII letters. Preserve the literal
+    // matcher's Unicode case folding, and reserve the whole original span.
+    const literal = new RegExp(`^${selected}$`, 'iu');
+    const prefix = selected.slice(0, 2).toLowerCase();
+    for (const { 0: word, index: start } of text.matchAll(/[\p{L}\p{M}\p{N}\p{Pc}]+/gu)) {
+      const end = start + word.length;
+      if (start < to && end > from) continue;
+      const related = !literal.test(word);
+      if (related && (word.slice(0, 2).toLowerCase() !== prefix || englishWordFamily(word) !== family)) continue;
+      if (safe(start, end)) ranges.push({ start, end, related });
+    }
+    return addContext(text, ranges, from);
+  }
+
   // A single literal RegExp can exceed the engine's size limit for long
   // one-line selections. Find the prefix, then verify adjacent literal chunks.
   const literals = Array.from(selected.matchAll(/.{1,1024}/gsu), ([part]) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const flags = options.caseSensitive ? 'u' : 'iu';
   const matcher = new RegExp(literals[0], flags + 'g');
   const remaining = literals.slice(1).map(literal => new RegExp(literal, flags + 'y'));
-  const protectedRange = relevantRange([...parsed.protected, ...inlineSyntaxRanges(text)]);
-  const tableRange = relevantRange(parsed.tableRanges);
-  const textRange = relevantRange(parsed.textRanges);
-  const ranges: Range[] = [{ start: from, end: to }];
   for (let match = matcher.exec(text); match; match = matcher.exec(text)) {
     const start = match.index;
     let end = matcher.lastIndex;
@@ -96,9 +121,7 @@ export function findSelectionMatches(snapshot: SelectionSnapshot, options: Selec
     }
     const partial = options.wholeWord && (wordBefore.test(text.slice(Math.max(0, start - 2), start))
       || wordAfter.test(text.slice(end, end + 2)));
-    if (complete && !partial && !validateSelection(text, start, end, 1, {
-      ...parsed, protected: protectedRange(start), tableRanges: tableRange(start), textRanges: textRange(start)
-    })) {
+    if (complete && !partial && safe(start, end)) {
       ranges.push({ start, end });
       matcher.lastIndex = end;
     } else {
@@ -107,6 +130,5 @@ export function findSelectionMatches(snapshot: SelectionSnapshot, options: Selec
       matcher.lastIndex = start + (match[0].codePointAt(0)! > 0xffff ? 2 : 1);
     }
   }
-  ranges.sort((a, b) => a.start - b.start);
   return addContext(text, ranges, from);
 }

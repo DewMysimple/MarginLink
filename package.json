@@ -1,6 +1,6 @@
 {
   "name": "margin-link",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "Native Wikilinks visualized in the margins of each Obsidian note.",
@@ -14,6 +14,7 @@
     "test:desktop": "node scripts/desktop-test.mjs"
   },
   "dependencies": {
+    "lancaster-stemmer": "2.1.0",
     "mdast-util-from-markdown": "^2.0.2"
   },
   "devDependencies": {

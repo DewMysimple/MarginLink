@@ -1,5 +1,20 @@
 # MarginLink 验证记录
 
+## 0.4.1 搜索本词与英文词形 · 2026-12-01
+
+在 Windows Obsidian 1.15.1 上实测 0.4.0 旧包，再用 1.10.6 和 1.15.1 验证 0.4.1。隔离词表均有下列 HTML 文件。表中保留文件名，两个新宿主的返回顺序一致。
+
+| 查询 | 0.4.0 的词条结果 | 0.4.1 的词条结果，按实际顺序 |
+| --- | --- | --- |
+| `automated` | automated.html | automated.html、automatic.html、automating.html、automatically.html |
+| `running` | running.html | running.html、run.html |
+
+实机从选区手柄打开「已有文件」，鼠标点击与 Tab、Enter 均可搜索本词，输入框可以继续编辑。验证了中文和 `C++` 文件名、页签返回、440 px 窄窗口、方向键选取和 Esc 取消。阅读视图的卡片重链使用该处别名 `automatically` 反向查到 `automated.html`。[1.15.1 实机截图](artifacts/word-search-0.4.1.png)
+
+全文审核默认只给出选中的 `automated`。勾选「包含英文词形」后增加 `automatically` 和 `Automatic`，均显示原文上下文。取消勾选 `Automatic` 后确认两处，产生的两个双链保留各自别名。一次原生撤销、重做和再次撤销均逐字核对，已有双链、行内代码和标签保留原文，保存后的文件与初始夹具一致。专项运行两宿主均无页面异常。
+
+复验从 `npm run package` 开始，用 `scripts/launch-navigation-test.ps1` 启动隔离库，再运行 `node scripts/desktop-word-search.mjs`。最低版本使用启动参数 `-HostAsar bundled`。基线为 `main/369c93e` 加本轮改动，61 个测试文件共 637 项通过，ESLint、TypeScript、构建和打包通过。独立核对本地与约定交付位置的安装目录及 ZIP，各有相同的五个发布文件。发布 `main.js` 的 SHA-256 为 `e48494de2a2379a5c551c90fc9d139b1e252a61862a6dc9f5ed1d6dcf1257483`。本轮桌面验证覆盖这两个 Windows 宿主的默认主题。
+
 ## 0.4.0 页边照片 · 2026-11-30
 
 Windows 隔离 Obsidian 1.10.6 与 1.15.1 中，阅读视图、实时预览均将照片放到段落两侧。800 × 400 横图默认显示为 144 × 72，450 × 900 竖图为 72 × 144，指定 36 px 宽的同一附件为 36 × 72。切换到左侧或右侧、打开大图以及调整尺寸时，模拟无缓存的外链请求计数保持不变。外链夹具使用带查询参数、无扩展名的 HTTPS 地址，由测试程序就地返回 PNG。

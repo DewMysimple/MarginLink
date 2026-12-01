@@ -1,4 +1,5 @@
-import { Modal, Notice, prepareFuzzySearch, sortSearchResults, type App, type TFile } from 'obsidian';
+import { Modal, Notice, type App, type TFile } from 'obsidian';
+import { findFileMatches, type FileMatch } from '../core/file-search';
 import { defaultNoteFolder, newNotePath, type NewNotePreferences } from '../core/new-note';
 import { attachmentPath, desktopFileRuntime, LocalFileImporter, type LocalFileInspection, type ImportReplacement, type ImportedFile } from '../core/local-file-import';
 import type { SelectionMatch, SelectionSearchOptions } from '../editor/selection-search';
@@ -28,6 +29,7 @@ export class FilePicker extends Modal {
   private folder: string;
   private filename: string;
   private search = '';
+  private searchFromSelection = false;
   private opened = false;
   private mode: 'existing' | 'new' = 'existing';
   private reviewed?: ReviewedSelection;
@@ -77,7 +79,7 @@ export class FilePicker extends Modal {
         tabs.hidden = scope.hidden = true;
         this.panel.empty();
         this.setTitle('全文检索并链接');
-        showSelectionReview(this.panel, search.find, this.reviewed, applied => {
+        showSelectionReview(this.panel, this.alias, search.find, this.reviewed, applied => {
           this.reviewed = applied;
           search.apply(applied?.matches);
           summary.setText(applied ? `链接范围：已确认 ${applied.matches.length} 处` : '链接范围：仅当前选区');
@@ -106,11 +108,15 @@ export class FilePicker extends Modal {
     if (select) input.select();
   }
   private showFiles(): void {
-    const input = this.panel.createEl('input', { cls: 'prompt-input', attr: { type: 'search', placeholder: '搜索文件名或路径', 'aria-label': '搜索已有文件' } });
+    const searchRow = this.panel.createDiv({ cls: 'margin-link-file-search' });
+    const input = searchRow.createEl('input', { cls: 'prompt-input', attr: { type: 'search', placeholder: '搜索文件名或路径', 'aria-label': '搜索已有文件' } });
     input.value = this.search;
+    const selectedText = this.alias.trim();
+    const shortcut = searchRow.createEl('button', { text: '搜索本词', attr: { type: 'button', title: `搜索「${selectedText}」` } });
+    shortcut.disabled = !selectedText;
     const results = this.panel.createDiv({ cls: 'margin-link-file-results' });
     let current = 0;
-    let found: TFile[] = [];
+    let found: FileMatch<TFile>[] = [];
     const choose = (file: TFile) => { void this.choose(file); };
     const highlight = () => {
       for (const [index, child] of Array.from(results.children).entries()) child.classList.toggle('is-selected', index === current);
@@ -122,38 +128,37 @@ export class FilePicker extends Modal {
       this.search = input.value;
       current = 0;
       const query = this.search.trim();
-      if (/^["']?(?:[a-z]:[\\/]|\\\\|\/)/i.test(query)) {
+      if (!this.searchFromSelection && /^["']?(?:[a-z]:[\\/]|\\\\|\/)/i.test(query)) {
         found = [];
         results.empty(); results.createDiv({ text: '正在检查本地文件…', attr: { role: 'status' } });
         void this.showLocalFile(query, input, results, generation);
         return;
       }
-      const files = this.app.vault.getFiles();
-      if (query) {
-        const search = prepareFuzzySearch(query);
-        const matches = files.flatMap(file => {
-          const match = search(file.path);
-          return match ? [{ item: file, match }] : [];
-        });
-        sortSearchResults(matches);
-        found = matches.slice(0, 100).map(entry => entry.item);
-      } else found = files.slice(0, 100);
+      found = findFileMatches(this.app.vault.getFiles(), query);
       results.empty();
-      for (const file of found) {
+      for (const { file, kind } of found) {
         const row = results.createEl('button', { cls: 'suggestion-item', text: file.path, attr: { type: 'button' } });
+        if (kind !== 'literal') row.createEl('small', { cls: 'margin-link-match-kind', text: kind === 'related' ? '相关词形' : '模糊匹配' });
         row.onclick = () => choose(file);
       }
       if (found.length) highlight();
       else results.createDiv({ text: '未找到文件' });
     };
-    input.oninput = update;
+    input.oninput = () => { this.searchFromSelection = false; update(); };
+    shortcut.onclick = () => {
+      if (this.busy) return;
+      this.searchFromSelection = true;
+      input.value = selectedText;
+      update();
+      this.focusInput();
+    };
     const keydown = (event: KeyboardEvent) => {
       if (event.isComposing || !found.length) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         current = (current + (event.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length;
         highlight();
-      } else if (event.key === 'Enter') { event.preventDefault(); choose(found[current]); }
+      } else if (event.key === 'Enter') { event.preventDefault(); choose(found[current].file); }
     };
     update(); this.focusTarget = input; this.focusInput();
   }

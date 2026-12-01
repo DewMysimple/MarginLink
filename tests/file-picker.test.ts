@@ -69,12 +69,12 @@ vi.mock('../src/core/local-file-import', async importOriginal => ({
 const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 const nativePath = 'C:\\Downloads\\中文 streams.html';
 const inspection = (source = nativePath): LocalFileInspection => ({ source, canonical: source, name: '中文 streams.html', size: 5 } as LocalFileInspection);
-function fixture(files: string[] = []) {
+function fixture(files: string[] = [], alias = 'streams') {
   const indexed = new Map(files.map(path => [path, { path } as TFile]));
   const actions: PickerActions = { existing: vi.fn(), create: vi.fn(async () => {}), closed: vi.fn(), validate: vi.fn() };
   const app = { vault: { adapter: { getBasePath: () => 'C:\\Vault' }, getFiles: () => [...indexed.values()], getFileByPath: (p: string) => indexed.get(p) ?? null,
     getFolderByPath: (p: string) => p === '资料' ? { path: p } : null, getAbstractFileByPath: (p: string) => indexed.get(p) ?? null } } as unknown as App;
-  const picker = new FilePicker(app, 'streams', readPreferences({ newNoteFolders: ['资料'] }), actions, { currentTarget: 'old.html' });
+  const picker = new FilePicker(app, alias, readPreferences({ newNoteFolders: ['资料'] }), actions, { currentTarget: 'old.html' });
   picker.open();
   const content = picker.contentEl as unknown as Element;
   const input = content.all().find(e => e.tagName === 'input')!;
@@ -130,6 +130,40 @@ describe('picker input focus after the host opens the dialog', () => {
 });
 
 describe('one file picker for name search and local import', () => {
+  it('searches the captured text on demand, leaves the query editable and links the highlighted real file only on Enter', () => {
+    const f = fixture(['Vocabulary/automatically.html', 'Vocabulary/automated.html', 'Other.md'], ' automated ');
+    expect(f.input.value).toBe('');
+    f.query('other');
+    f.button('搜索本词').onclick!();
+    expect(f.input.value).toBe('automated');
+    expect(focusDocument.activeElement).toBe(f.input);
+    expect(f.button('Other.md')).toBeUndefined();
+    expect(f.button('Vocabulary/automatically.html').text()).toContain('相关词形');
+    expect(f.actions.existing).not.toHaveBeenCalled();
+    f.input.onkeydown!({ key: 'ArrowDown', preventDefault() {} });
+    f.input.onkeydown!({ key: 'Enter', isComposing: true, preventDefault() {} });
+    expect(f.actions.existing).not.toHaveBeenCalled();
+    f.input.onkeydown!({ key: 'Enter', preventDefault() {} });
+    expect(f.actions.existing).toHaveBeenCalledExactlyOnceWith(f.indexed.get('Vocabulary/automatically.html'));
+  });
+
+  it('keeps a path-shaped selected term on vault search through tab switches and cancels an older import preview', async () => {
+    let resolve!: (result: LocalFileInspection) => void;
+    state.inspect.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    const f = fixture([], '/selected');
+    f.query(nativePath); f.button('搜索本词').onclick!();
+    resolve(inspection()); await settle();
+    expect(f.input.value).toBe('/selected');
+    expect(f.content.text()).toContain('未找到文件');
+    expect(f.content.text()).not.toContain('来源路径');
+    f.button('新建文件').onclick!(); f.button('已有文件').onclick!();
+    const input = f.content.all().find(e => e.tagName === 'input')!;
+    expect(input.value).toBe('/selected');
+    expect(state.inspect).toHaveBeenCalledTimes(1);
+    input.value = nativePath; input.oninput!();
+    expect(state.inspect).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps normal keywords on vault search and displays current relink target', async () => {
     const f = fixture(['A/streams.md', 'B/other.md']);
     f.query('streams');

@@ -1,4 +1,5 @@
 import type { SelectionMatch, SelectionSearchOptions } from '../editor/selection-search';
+import { englishWordFamily } from '../core/english-word-family';
 
 export interface ReviewedSelection {
   options: SelectionSearchOptions;
@@ -10,6 +11,7 @@ const pageSize = 50;
 
 export function showSelectionReview(
   container: HTMLElement,
+  selectedText: string,
   find: (options: SelectionSearchOptions) => SelectionMatch[],
   applied: ReviewedSelection | undefined,
   apply: (scope: ReviewedSelection | undefined) => void,
@@ -17,8 +19,9 @@ export function showSelectionReview(
 ): void {
   container.createEl('p', { text: '检索当前笔记中的普通文字。可取消勾选任何额外匹配，原选区始终包含。' });
   const options = container.createDiv({ cls: 'margin-link-selection-options' });
-  const checkbox = (label: string, checked: boolean) => {
+  const checkbox = (label: string, checked: boolean, hint?: string) => {
     const row = options.createEl('label');
+    if (hint) row.title = hint;
     const input = row.createEl('input', { attr: { type: 'checkbox' } });
     input.checked = checked;
     row.createEl('span', { text: label });
@@ -26,6 +29,8 @@ export function showSelectionReview(
   };
   const caseSensitive = checkbox('区分大小写', applied?.options.caseSensitive ?? false);
   const wholeWord = checkbox('仅匹配整词', applied?.options.wholeWord ?? true);
+  const wordForms = englishWordFamily(selectedText)
+    ? checkbox('包含英文词形', applied?.options.wordForms ?? false, '忽略大小写并匹配整词时可用') : undefined;
   const status = container.createEl('p', { attr: { role: 'status' } });
   const list = container.createDiv({ cls: 'margin-link-selection-results', attr: { role: 'group', 'aria-label': '全文匹配结果' } });
   const pagination = container.createDiv({ cls: 'margin-link-file-actions margin-link-selection-pages' });
@@ -40,7 +45,7 @@ export function showSelectionReview(
   const excluded = new Set(applied?.excluded);
   let matches: SelectionMatch[] = [];
   let page = 0;
-  const searchOptions = () => ({ caseSensitive: caseSensitive.checked, wholeWord: wholeWord.checked });
+  const searchOptions = () => ({ caseSensitive: caseSensitive.checked, wholeWord: wholeWord.checked, wordForms: wordForms?.checked ?? false });
   const isIncluded = (match: SelectionMatch) => !excluded.has(match.from);
   const updateCount = () => status.setText(`已选 ${matches.filter(isIncluded).length} 处，共 ${matches.length} 处匹配`);
   const renderPage = () => {
@@ -58,7 +63,7 @@ export function showSelectionReview(
         updateCount();
       };
       const detail = row.createEl('span');
-      detail.createEl('small', { text: `第 ${match.line} 行${match.selected ? ' · 原选区' : ''}` });
+      detail.createEl('small', { text: `第 ${match.line} 行${match.selected ? ' · 原选区' : match.related ? ' · 相关词形' : ''}` });
       const context = detail.createEl('span', { cls: 'margin-link-selection-context' });
       context.createEl('span', { text: match.before });
       context.createEl('mark', { text: match.text });
@@ -70,6 +75,10 @@ export function showSelectionReview(
     pageStatus.setText(`第 ${start + 1}–${end} 处`);
   };
   const update = () => {
+    if (wordForms) {
+      wordForms.disabled = caseSensitive.checked || !wholeWord.checked;
+      if (wordForms.disabled) wordForms.checked = false;
+    }
     try {
       matches = find(searchOptions());
       page = 0;
@@ -87,6 +96,7 @@ export function showSelectionReview(
   previous.onclick = () => { page--; renderPage(); };
   next.onclick = () => { page++; renderPage(); };
   caseSensitive.onchange = wholeWord.onchange = update;
+  if (wordForms) wordForms.onchange = update;
   confirm.onclick = () => apply({ options: searchOptions(), excluded, matches: matches.filter(isIncluded) });
   update();
   caseSensitive.focus({ preventScroll: true });
